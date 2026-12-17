@@ -7,6 +7,7 @@ struct RemoteUser: Codable, Hashable {
     let id: String
     let email: String?
     let name: String?
+    var avatar: String? = nil
 
     var displayName: String {
         if let name, !name.isEmpty { return name }
@@ -27,12 +28,18 @@ struct RemoteWallpaper: Decodable, Identifiable, Hashable {
     let thumbnail: String
     let author: String
     let downloads: Int?
+    let topics: [String]?
+    let colors: [String]?
+    let width: Int?
+    let height: Int?
     let created: String?
     let expand: Expand?
 
     struct Expand: Decodable { let author: RemoteUser? }
 
     var authorName: String { expand?.author?.displayName ?? "Unknown" }
+    var topicSet: Set<WallpaperTopic> { Set((topics ?? []).compactMap(WallpaperTopic.init)) }
+    var colorSet: Set<WallpaperColor> { Set((colors ?? []).compactMap(WallpaperColor.init)) }
     var isVideo: Bool { kind == "video" }
     var isScene: Bool { kind == "scene" }
     var mode: DisplayMode {
@@ -93,6 +100,43 @@ final class PocketBase {
     func register(name: String, email: String, password: String) async throws {
         _ = try await send("POST", "/api/collections/users/records", json: [
             "name": name, "email": email, "password": password, "passwordConfirm": password,
+            "acceptedTerms": Legal.termsVersion,
+        ])
+    }
+
+    /// Sets the profile picture (JPEG) and returns the updated user.
+    func setAvatar(userID: String, jpeg: Data) async throws -> RemoteUser {
+        let boundary = "denoback-\(UUID().uuidString)"
+        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"avatar\"; filename=\"avatar.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8)
+        body.append(jpeg)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        var request = makeRequest("PATCH", "/api/collections/users/records/\(userID)")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        return try decode(RemoteUser.self, try await perform(request))
+    }
+
+    func removeAvatar(userID: String) async throws -> RemoteUser {
+        try decode(RemoteUser.self, try await send("PATCH", "/api/collections/users/records/\(userID)",
+                                                   json: ["avatar": ""]))
+    }
+
+    func avatarURL(_ user: RemoteUser) -> URL? {
+        guard let avatar = user.avatar, !avatar.isEmpty else { return nil }
+        var c = URLComponents(url: baseURL.appendingPathComponent("api/files/users/\(user.id)/\(avatar)"),
+                              resolvingAgainstBaseURL: false)
+        c?.queryItems = [URLQueryItem(name: "thumb", value: "128x128")]
+        return c?.url
+    }
+
+    /// Deletes the account. The server removes its wallpapers, favorites and reports with it.
+    func deleteAccount(userID: String) async throws {
+        _ = try await send("DELETE", "/api/collections/users/records/\(userID)")
+    }
+
+    func report(userID: String, wallpaperID: String, reason: String, details: String) async throws {
+        _ = try await send("POST", "/api/collections/reports/records", json: [
+            "reporter": userID, "wallpaper": wallpaperID, "reason": reason, "details": details,
         ])
     }
 
@@ -138,6 +182,10 @@ final class PocketBase {
         _ = try await send("DELETE", "/api/collections/wallpapers/records/\(id)")
     }
 
+    func updateWallpaper(id: String, fields: [String: Any]) async throws {
+        _ = try await send("PATCH", "/api/collections/wallpapers/records/\(id)", json: fields)
+    }
+
     func countDownload(id: String) async {
         _ = try? await send("POST", "/api/denoback/wallpapers/\(id)/download")
     }
@@ -151,7 +199,7 @@ final class PocketBase {
 
     /// Lädt eine Datei samt Vorschaubild hoch. Die Anfrage wird in eine Temp-Datei geschrieben,
     /// damit auch große Videos nicht komplett im Speicher liegen.
-    func upload(fields: [String: String], file: URL, thumbnail: Data,
+    func upload(fields: [(String, String)], file: URL, thumbnail: Data,
                 progress: @escaping (Double) -> Void) async throws {
         let boundary = "denoback-\(UUID().uuidString)"
         let bodyURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(boundary).multipart")
@@ -203,12 +251,16 @@ final class PocketBase {
     }
 
     private func send(_ method: String, _ path: String, query: [URLQueryItem] = [],
-                      json: [String: String]? = nil) async throws -> Data {
+                      json: [String: Any]? = nil) async throws -> Data {
         var request = makeRequest(method, path, query: query)
         if let json {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: json)
         }
+        return try await perform(request)
+    }
+
+    private func perform(_ request: URLRequest) async throws -> Data {
         let data: Data, response: URLResponse
         do {
             (data, response) = try await URLSession.shared.data(for: request)

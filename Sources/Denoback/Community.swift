@@ -30,8 +30,7 @@ final class CommunityModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var query = ""
     @Published var sort: CommunitySort = .newest
-    /// Nur eine Kategorie zeigen (nil = alle).
-    @Published var category: DisplayMode?
+    @Published var filter = DiscoverFilter()
     /// Lokaler Hintergrund, für den gerade das Hochladen-Fenster offen ist.
     @Published var uploadCandidate: WallpaperItem?
     /// Auswahl, welcher Bibliothekseintrag hochgeladen werden soll.
@@ -95,6 +94,47 @@ final class CommunityModel: ObservableObject {
         }
     }
 
+    func avatarURL(_ user: RemoteUser?) -> URL? { user.flatMap { client?.avatarURL($0) } }
+
+    @MainActor
+    func setAvatar(from file: URL) async {
+        guard let client, let user else { return }
+        await run {
+            guard let jpeg = await Task.detached(operation: { AvatarImage.jpeg(from: file) }).value else {
+                throw PocketBaseError(message: "This picture can't be opened.")
+            }
+            self.user = try await client.setAvatar(userID: user.id, jpeg: jpeg)
+        }
+    }
+
+    @MainActor
+    func removeAvatar() async {
+        guard let client, let user else { return }
+        await run { self.user = try await client.removeAvatar(userID: user.id) }
+    }
+
+    @MainActor
+    func deleteAccount() async {
+        guard let client, let user else { return }
+        let deleted = await run { try await client.deleteAccount(userID: user.id) }
+        guard deleted else { return }
+        logout()
+        await reload()
+    }
+
+    @MainActor
+    func report(_ w: RemoteWallpaper, reason: ReportReason, details: String) async -> Bool {
+        guard let client, let user else { return false }
+        return await run {
+            do {
+                try await client.report(userID: user.id, wallpaperID: w.id, reason: reason.rawValue,
+                                        details: details.trimmingCharacters(in: .whitespacesAndNewlines))
+            } catch let error as PocketBaseError where error.message.localizedCaseInsensitiveContains("unique") {
+                throw PocketBaseError(message: "You have already reported this wallpaper.")
+            }
+        }
+    }
+
     func logout() {
         Keychain.set(nil, for: tokenAccount)
         client?.token = nil
@@ -138,12 +178,12 @@ final class CommunityModel: ObservableObject {
                 let favorites = try await client.favorites()
                 self.favoriteIDs = Dictionary(favorites.map { ($0.wallpaper, $0.id) }, uniquingKeysWith: { a, _ in a })
                 self.items = favorites.compactMap(\.expand?.wallpaper)
-                    .filter { self.matchesQuery($0) && (self.category == nil || $0.mode == self.category) }
+                    .filter { self.matchesQuery($0) && self.filter.matches($0) }
                 self.canLoadMore = false
                 return
             }
             let list = try await client.wallpapers(
-                filter: Self.filter(query: self.query, category: self.category),
+                filter: Self.serverFilter(query: self.query, filter: self.filter),
                 sort: self.sort == .popular ? "-downloads,-created" : "-created",
                 page: self.page)
             self.items = reset ? list.items : self.items + list.items
@@ -151,8 +191,8 @@ final class CommunityModel: ObservableObject {
         }
     }
 
-    static func filter(query: String, category: DisplayMode?) -> String? {
-        let parts = [searchFilter(query), category.map { "category = \"\($0.categoryValue)\"" }].compactMap { $0 }
+    static func serverFilter(query: String, filter: DiscoverFilter) -> String? {
+        let parts = [searchFilter(query)].compactMap { $0 } + filter.rules
         return parts.isEmpty ? nil : parts.map { "(\($0))" }.joined(separator: " && ")
     }
 
@@ -270,8 +310,27 @@ final class CommunityModel: ObservableObject {
     }
 
     @MainActor
-    func upload(_ item: WallpaperItem, title: String, tags: String, description: String,
-                category: DisplayMode) async -> Bool {
+    func update(_ w: RemoteWallpaper, details: WallpaperDetails) async -> Bool {
+        guard let client else { return false }
+        return await run {
+            try await client.updateWallpaper(id: w.id, fields: [
+                "title": details.title, "tags": details.tags, "description": details.description,
+                "category": details.category.categoryValue,
+                "topics": details.topics.map(\.rawValue).sorted(), "colors": details.colors.map(\.rawValue).sorted(),
+            ])
+            await self.loadMine()
+            await self.reload()
+        }
+    }
+
+    /// Colors to suggest for a wallpaper from the library.
+    static func suggestedColors(for item: WallpaperItem) async -> Set<WallpaperColor> {
+        guard let data = await jpegThumbnail(for: item), let image = NSBitmapImageRep(data: data)?.cgImage else { return [] }
+        return WallpaperColor.dominant(in: image)
+    }
+
+    @MainActor
+    func upload(_ item: WallpaperItem, details: WallpaperDetails) async -> Bool {
         guard let client, let user else { return false }
         uploadProgress = 0
         defer { uploadProgress = nil }
@@ -282,11 +341,16 @@ final class CommunityModel: ObservableObject {
             // Szenen sind Ordner und gehen als ZIP auf den Server.
             let file = item.kind == .scene ? try ScenePackage.zip(item.url) : item.url
             defer { if item.kind == .scene { try? FileManager.default.removeItem(at: file) } }
+            var fields = [
+                ("title", details.title), ("tags", details.tags), ("description", details.description),
+                ("kind", item.kind.rawValue), ("category", details.category.categoryValue), ("author", user.id),
+            ]
+            fields += details.topics.map { ("topics", $0.rawValue) } + details.colors.map { ("colors", $0.rawValue) }
+            if let size = await item.pixelSize() {
+                fields += [("width", String(size.width)), ("height", String(size.height))]
+            }
             try await client.upload(
-                fields: [
-                    "title": title, "tags": tags, "description": description,
-                    "kind": item.kind.rawValue, "category": category.categoryValue, "author": user.id,
-                ],
+                fields: fields,
                 file: file, thumbnail: thumbnail,
                 progress: { self.uploadProgress = $0 })
             await self.loadMine()

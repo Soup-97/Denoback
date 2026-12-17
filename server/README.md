@@ -8,7 +8,10 @@ authentication and file storage.
 | --- | --- |
 | `pb_migrations/…_denoback_init.js` | `wallpapers` and `favorites` collections with access rules |
 | `pb_migrations/…_categories_scenes.js` | `category` field and editor scenes |
-| `pb_hooks/denoback.pb.js` | Route `POST /api/denoback/wallpapers/{id}/download` (counts downloads) |
+| `pb_migrations/…_terms_reports.js` | Accepted terms per user, `reports` collection |
+| `pb_migrations/…_avatars.js` | Limits for profile pictures (JPEG, PNG or WebP, up to 2 MB) |
+| `pb_migrations/…_filters.js` | Topics, colors and picture size for the filters in Discover |
+| `pb_hooks/denoback.pb.js` | Route `POST /api/denoback/wallpapers/{id}/download` (counts downloads), terms check on sign-up |
 | `Dockerfile` | Builds the image with a pinned PocketBase version |
 
 ## Access rules
@@ -16,7 +19,12 @@ authentication and file storage.
 - **Wallpapers** are visible to everyone. Uploading requires an account and only in your own name. Only the creator can
   edit or delete. Nobody can set the download count directly.
 - **Favorites** can only be seen and changed by their owner.
-- **Users**: the name is public (it is shown under wallpapers), the email address is not.
+- **Users**: name and profile picture are public (shown with wallpapers), the email address is not. Signing up requires accepting the terms; the server stores the version and time.
+  Deleting an account also deletes its wallpapers, favorites and reports.
+- **Reports** can be sent by signed-in users, once per wallpaper. Only admins can read them, in the dashboard under
+  *Collections → reports*.
+
+If you run your own server, replace the legal pages in `docs/` and the links in `Sources/Denoback/Legal.swift` with your own.
 
 ## Deploy with Coolify
 

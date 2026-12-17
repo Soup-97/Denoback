@@ -25,12 +25,12 @@ Live wallpapers for macOS: videos, images and your own animated scenes on the de
   three modes. Scenes are saved as a `Name.denoback` package (`scene.json` + images + `preview.jpg`) in
   `~/Library/Application Support/Denoback/Scenes`.
 - **Discover** – browse wallpapers from others (New, Popular, Favorites), filter by category
-  (Still, Animated, Interactive), download and use them with one click
+  (Still, Animated, Interactive), topic, color and resolution, download and use them with one click
 - **Playback** – always or only when the desktop is visible, only on power adapter, sound, status
 - **Performance** – measures what the current wallpaper costs in CPU, GPU, power and battery life. Denoback pauses and
   resumes it several times and compares, so the work macOS does to draw it is included
 - **Lock Screen** – a still of the desktop or a custom image
-- **Account** – sign in or register, manage your uploads
+- **Account** – sign in or register, add a profile picture, manage your uploads
 - **General** – open at login
 
 **Share** (in Discover or Account) uploads a wallpaper from your library to the community.

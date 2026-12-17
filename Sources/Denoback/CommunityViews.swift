@@ -7,6 +7,8 @@ struct DiscoverPage: View {
     @ObservedObject var model: AppModel
     @ObservedObject var community: CommunityModel
 
+    @State private var showsFilters = false
+
     private let columns = [GridItem(.adaptive(minimum: 200, maximum: 260), spacing: 18)]
 
     var body: some View {
@@ -29,7 +31,7 @@ struct DiscoverPage: View {
             }
             .padding([.horizontal, .top], Design.pagePadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .task(id: "\(community.sort.rawValue)-\(community.category?.rawValue ?? "alle")") { await community.reload() }
+            .task(id: ReloadKey(sort: community.sort, filter: community.filter)) { await community.reload() }
         }
     }
 
@@ -44,35 +46,35 @@ struct DiscoverPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Kategorien: Alle · Standbild · Animiert · Interaktiv.
-    private var categoryFilter: some View {
-        HStack(spacing: 8) {
-            filterChip(title: "All", symbol: "square.grid.2x2", selected: community.category == nil) {
-                community.category = nil
-            }
-            ForEach(DisplayMode.allCases) { mode in
-                filterChip(title: mode.title, symbol: mode.symbol, selected: community.category == mode) {
-                    community.category = community.category == mode ? nil : mode
-                }
-            }
-        }
+    private struct ReloadKey: Equatable {
+        let sort: CommunitySort
+        let filter: DiscoverFilter
     }
 
-    private func filterChip(title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(.spring(response: 0.3)) { action() }
-        } label: {
-            Label(title, systemImage: symbol)
-                .font(.callout.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Color.white : Color.primary)
-                .padding(.horizontal, 12)
-                .frame(height: 28)
-                .background {
-                    Capsule().fill(selected ? AnyShapeStyle(Color.accentColor.gradient) : AnyShapeStyle(.primary.opacity(0.07)))
+    /// Categories as a row of chips, with the other filters behind a button.
+    private var categoryFilter: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                FilterChip(title: "All", symbol: "square.grid.2x2", selected: community.filter.category == nil) {
+                    community.filter.category = nil
                 }
-                .contentShape(Capsule())
+                ForEach(DisplayMode.allCases) { mode in
+                    FilterChip(title: mode.title, symbol: mode.symbol, selected: community.filter.category == mode) {
+                        community.filter.category = community.filter.category == mode ? nil : mode
+                    }
+                }
+                Spacer()
+                if community.filter.count > 0 {
+                    Button("Clear Filters") { withAnimation { community.filter.clearExtras() } }
+                        .buttonStyle(.link).font(.callout)
+                }
+                FilterChip(title: community.filter.count > 0 ? "Filters (\(community.filter.count))" : "Filters",
+                           symbol: "line.3.horizontal.decrease", selected: showsFilters || community.filter.count > 0) {
+                    showsFilters.toggle()
+                }
+            }
+            if showsFilters { FilterPanel(filter: $community.filter).transition(.opacity) }
         }
-        .buttonStyle(PressStyle())
     }
 
     /// Schwebende Glasleiste: Suche, Sortierung, Neu laden.
@@ -139,6 +141,8 @@ struct DiscoverPage: View {
         }
     }
 
+    private var isUnfiltered: Bool { community.query.isEmpty && community.filter == DiscoverFilter() }
+
     @ViewBuilder private var content: some View {
         if community.sort == .favorites && !community.isLoggedIn {
             ContentUnavailableView {
@@ -160,11 +164,11 @@ struct DiscoverPage: View {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if community.items.isEmpty {
             ContentUnavailableView(
-                community.query.isEmpty ? "Nothing Here Yet" : "No Results",
+                isUnfiltered ? "Nothing Here Yet" : "No Results",
                 systemImage: community.sort == .favorites ? "heart" : "photo.on.rectangle",
-                description: Text(community.query.isEmpty
+                description: Text(isUnfiltered
                                   ? "Be the first to share a wallpaper: click “Share” above."
-                                  : "Try a different search term."))
+                                  : "Try a different search term or fewer filters."))
         } else {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 22) {
@@ -188,6 +192,7 @@ struct RemoteTile: View {
     @ObservedObject var model: AppModel
     @ObservedObject var community: CommunityModel
     @State private var hovering = false
+    @State private var reporting = false
 
     var body: some View {
         let downloaded = community.isDownloaded(wallpaper)
@@ -227,6 +232,22 @@ struct RemoteTile: View {
                     .padding(8)
                     .opacity(hovering || community.isFavorite(wallpaper) ? 1 : 0)
                 }
+                .overlay(alignment: .bottomLeading) {
+                    if hovering && !isMine {
+                        Button { report() } label: {
+                            Image(systemName: "flag.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 28, height: 28)
+                                .glass(in: Circle(), tint: .black.opacity(0.2), interactive: true)
+                                .environment(\.colorScheme, .dark)
+                        }
+                        .buttonStyle(PressStyle())
+                        .help("Report")
+                        .accessibilityLabel("Report")
+                        .padding(8)
+                    }
+                }
                 .overlay(alignment: .bottomTrailing) {
                     if hovering || busy {
                         Button {
@@ -259,6 +280,7 @@ struct RemoteTile: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(wallpaper.title).font(.callout.weight(.semibold)).lineLimit(1)
                 HStack(spacing: 4) {
+                    AvatarView(user: wallpaper.expand?.author, url: community.avatarURL(wallpaper.expand?.author), size: 16)
                     Text("by \(wallpaper.authorName)")
                     Text("·")
                     Image(systemName: "arrow.down.circle")
@@ -270,6 +292,7 @@ struct RemoteTile: View {
         }
         .onHover { hovering = $0 }
         .help(wallpaper.description ?? wallpaper.title)
+        .sheet(isPresented: $reporting) { ReportSheet(wallpaper: wallpaper, community: community) }
         .contextMenu {
             Button("Download") { Task { await community.download(wallpaper) } }
                 .disabled(downloaded)
@@ -281,7 +304,18 @@ struct RemoteTile: View {
                 Task { await community.toggleFavorite(wallpaper) }
             }
             .disabled(!community.isLoggedIn)
+            if !isMine {
+                Divider()
+                Button("Report…") { report() }
+            }
         }
+    }
+
+    private var isMine: Bool { community.user?.id == wallpaper.author }
+
+    /// Reports need an account. Everyone else finds the contact address in the legal notice.
+    private func report() {
+        if community.isLoggedIn { reporting = true } else { NSWorkspace.shared.open(Legal.notice) }
     }
 }
 
@@ -312,6 +346,10 @@ struct AccountPage: View {
     @State private var password = ""
     @State private var busy = false
     @State private var toDelete: RemoteWallpaper?
+    @State private var toEdit: RemoteWallpaper?
+    @State private var acceptsTerms = false
+    @State private var confirmsAccountDeletion = false
+    @State private var changingAvatar = false
 
     var body: some View {
         Group {
@@ -333,6 +371,13 @@ struct AccountPage: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The wallpaper will be removed from the server. Others won’t be able to download it anymore.")
+        }
+        .sheet(item: $toEdit) { EditSharedSheet(wallpaper: $0, community: community) }
+        .alert("Delete your account?", isPresented: $confirmsAccountDeletion) {
+            Button("Delete Account", role: .destructive) { Task { await community.deleteAccount() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your account, the wallpapers you shared and your favorites will be deleted from the server. This can’t be undone. Files on this Mac stay.")
         }
     }
 
@@ -384,6 +429,17 @@ struct AccountPage: View {
                             .onSubmit(submit)
                     }
 
+                    if registering {
+                        Toggle(isOn: $acceptsTerms) {
+                            Text("I’m at least 16 and accept the [Terms of Use](\(Legal.terms.absoluteString)). I’ve read the [Privacy Policy](\(Legal.privacy.absoluteString)).")
+                                .font(.callout)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .toggleStyle(.checkbox)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                    }
+
                     errorText
 
                     Button(action: submit) {
@@ -397,11 +453,12 @@ struct AccountPage: View {
                     .glassButton(prominent: true)
                     .controlSize(.extraLarge)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(busy || email.isEmpty || password.isEmpty || (registering && name.isEmpty))
+                    .disabled(busy || email.isEmpty || password.isEmpty || (registering && (name.isEmpty || !acceptsTerms)))
                     .padding(.top, 4)
                 }
                 .padding(22)
                 .glassCard()
+                LegalLinks()
             }
             .frame(maxWidth: 400)
             .padding(Design.pagePadding)
@@ -411,6 +468,7 @@ struct AccountPage: View {
     }
 
     private func submit() {
+        guard !busy, !registering || acceptsTerms else { return }
         busy = true
         Task {
             if registering {
@@ -427,14 +485,32 @@ struct AccountPage: View {
         PageScaffold(title: "Account", subtitle: "Your profile and shared wallpapers.") {
             Card(padding: 16) {
                 HStack(spacing: 14) {
-                    Text(String(user.displayName.prefix(1)).uppercased())
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .frame(width: 52, height: 52)
-                        .background(Color.accentColor.gradient, in: Circle())
+                    Button { chooseAvatar() } label: {
+                        AvatarView(user: user, url: community.avatarURL(user), size: 64)
+                            .overlay {
+                                if changingAvatar {
+                                    Circle().fill(.black.opacity(0.45))
+                                    ProgressView().controlSize(.small)
+                                }
+                            }
+                    }
+                    .buttonStyle(PressStyle())
+                    .disabled(changingAvatar)
+                    .help("Change Picture")
+                    .accessibilityLabel("Change Picture")
                     VStack(alignment: .leading, spacing: 2) {
                         Text(user.displayName).font(.title3.weight(.semibold))
                         Text(user.email ?? "–").font(.callout).foregroundStyle(.secondary)
+                        HStack(spacing: 12) {
+                            Button(hasAvatar(user) ? "Change Picture…" : "Add Picture…") { chooseAvatar() }
+                            if hasAvatar(user) {
+                                Button("Remove") { changeAvatar { await community.removeAvatar() } }
+                            }
+                        }
+                        .buttonStyle(.link)
+                        .font(.caption)
+                        .disabled(changingAvatar)
+                        .padding(.top, 2)
                     }
                     Spacer()
                     Button("Sign Out") { community.logout() }.glassButton().controlSize(.large)
@@ -467,8 +543,31 @@ struct AccountPage: View {
                     ForEach(community.mine) { w in mineTile(w) }
                 }
             }
+
+            HStack {
+                LegalLinks()
+                Spacer()
+                Button("Delete Account…", role: .destructive) { confirmsAccountDeletion = true }
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+            .padding(.horizontal, 6)
+            .padding(.top, 8)
         }
         .task { await community.loadMine() }
+    }
+
+    private func hasAvatar(_ user: RemoteUser) -> Bool { !(user.avatar ?? "").isEmpty }
+
+    private func chooseAvatar() {
+        guard let file = AvatarImage.choose() else { return }
+        changeAvatar { await community.setAvatar(from: file) }
+    }
+
+    private func changeAvatar(_ action: @escaping () async -> Void) {
+        changingAvatar = true
+        Task { await action(); changingAvatar = false }
     }
 
     private func mineTile(_ w: RemoteWallpaper) -> some View {
@@ -481,6 +580,19 @@ struct AccountPage: View {
                     } placeholder: { ProgressView().controlSize(.small) }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: Design.tileRadius, style: .continuous))
+                .overlay(alignment: .topLeading) {
+                    Button { toEdit = w } label: {
+                        Image(systemName: "pencil").font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 30, height: 30)
+                            .glass(in: Circle(), tint: .black.opacity(0.2), interactive: true)
+                            .environment(\.colorScheme, .dark)
+                    }
+                    .buttonStyle(PressStyle())
+                    .help("Edit Details")
+                    .accessibilityLabel("Edit Details")
+                    .padding(8)
+                }
                 .overlay(alignment: .topTrailing) {
                     Button { toDelete = w } label: {
                         Image(systemName: "trash").font(.system(size: 12, weight: .semibold))
@@ -511,11 +623,8 @@ struct UploadSheet: View {
     @ObservedObject var model: AppModel
     @ObservedObject var community: CommunityModel
     @Environment(\.dismiss) private var dismiss
-    @State private var title = ""
-    @State private var tags = ""
-    @State private var description = ""
+    @State private var details = WallpaperDetails()
     @State private var hasRights = false
-    @State private var category: DisplayMode = .still
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -532,32 +641,10 @@ struct UploadSheet: View {
                     Button("Go to Account") { dismiss(); model.page = .account }.keyboardShortcut(.defaultAction)
                 }
             } else {
-                HStack(alignment: .top, spacing: 16) {
-                    ThumbnailView(item: item, cornerRadius: 14).frame(width: 200, height: 125)
-                    VStack(spacing: 10) {
-                        SoftField(symbol: "textformat") { TextField("Title", text: $title) }
-                        SoftField(symbol: "number") { TextField("Tags, e.g. nature, sea, calm", text: $tags) }
-                        SoftField(symbol: "text.alignleft") {
-                            TextField("Description (optional)", text: $description)
-                        }
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Category").font(.callout.weight(.semibold))
-                    HStack(spacing: 8) {
-                        let allowed = DisplayMode.allowed(for: item.kind)
-                        ForEach(DisplayMode.allCases) { mode in
-                            OptionTile(symbol: mode.symbol, title: mode.title,
-                                       subtitle: allowed.contains(mode) ? mode.shortExplanation : "Only for videos and scenes",
-                                       selected: category == mode, enabled: allowed.contains(mode)) { category = mode }
-                        }
-                    }
-                    Text("Others can filter by this in “Discover”.").font(.caption).foregroundStyle(.secondary)
-                }
+                DetailsForm(details: $details, kind: item.kind) { ThumbnailView(item: item, cornerRadius: 14) }
 
                 Toggle(isOn: $hasRights) {
-                    Text("I own the rights to this content (\(item.kind.title), including all images in it) and allow others to use it as a wallpaper.")
+                    Text("I own the rights to this content (\(item.kind.title), including all images in it) and allow others to use it as a wallpaper. I accept the [Terms of Use](\(Legal.terms.absoluteString)).")
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -576,26 +663,29 @@ struct UploadSheet: View {
                         .disabled(community.uploadProgress != nil)
                     Button("Upload") {
                         Task {
-                            let ok = await community.upload(item, title: title, tags: tags, description: description,
-                                                            category: category)
+                            let ok = await community.upload(item, details: details)
                             if ok { dismiss() }
                         }
                     }
                     .keyboardShortcut(.defaultAction)
                     .glassButton(prominent: true)
-                    .disabled(!hasRights || title.trimmingCharacters(in: .whitespaces).count < 2
+                    .disabled(!hasRights || !details.isValid
                               || community.uploadProgress != nil)
                 }
             }
         }
         .padding(24)
-        .frame(width: 560)
+        .frame(width: 600)
         .onAppear {
-            title = item.name
-            category = item.kind == .scene
+            details.title = item.name
+            details.category = item.kind == .scene
                 ? (ScenePackage.load(item.url)?.suggestedMode ?? .animated)
                 : .defaultMode(for: item.kind)
             community.errorMessage = nil
+        }
+        .task {
+            let colors = await CommunityModel.suggestedColors(for: item)
+            if details.colors.isEmpty { details.colors = colors }
         }
     }
 }
