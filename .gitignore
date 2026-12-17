@@ -1,5 +1,6 @@
 .build/
 build/
+build.noindex/
 .DS_Store
 
 # Local PocketBase binary and data

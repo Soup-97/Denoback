@@ -47,7 +47,7 @@ Download PocketBase for macOS from the [releases](https://github.com/pocketbase/
 cd server && ./bin/pocketbase serve --dir=pb_data --migrationsDir=pb_migrations --hooksDir=pb_hooks
 ```
 
-Start Denoback against it: `open build/Denoback.app --args -DenobackServerURL http://127.0.0.1:8090`
+Start Denoback against it: `open build.noindex/Denoback.app --args -DenobackServerURL http://127.0.0.1:8090`
 
 ## Migrations
 

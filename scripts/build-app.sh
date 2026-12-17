@@ -1,12 +1,12 @@
 #!/bin/zsh
-# Builds Denoback.app in build/ (release, ad-hoc signed).
+# Builds Denoback.app in build.noindex/ (release, ad-hoc signed). Spotlight skips folders ending in .noindex.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/Denoback"
 
-APP=build/Denoback.app
+APP=build.noindex/Denoback.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN" "$APP/Contents/MacOS/Denoback"

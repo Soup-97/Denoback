@@ -48,24 +48,24 @@ The server lives in [`server/`](server/README.md) (PocketBase) and can be self-h
 The app contains no credentials. The server address is baked in at build time and can’t be changed in the app:
 `DENOBACK_SERVER_URL=https://denoback.example.com ./scripts/build-app.sh`. If you host your own server, build with your
 own address. Without an address the community features are hidden. For development you can pass it as a launch argument:
-`open build/Denoback.app --args -DenobackServerURL http://127.0.0.1:8090`. The sign-in token is stored in the macOS Keychain.
+`open build.noindex/Denoback.app --args -DenobackServerURL http://127.0.0.1:8090`. The sign-in token is stored in the macOS Keychain.
 
 ## Build
 
 ```bash
 ./scripts/build-app.sh
-open build/Denoback.app
+open build.noindex/Denoback.app
 ```
 
 Requires Xcode or the Command Line Tools (Swift 6) and macOS 14+.
 
-Release build for the download (creates `build/Denoback.dmg` and `build/Denoback.zip`):
+Release build for the download (creates `Denoback.dmg` and `Denoback.zip` in `build.noindex/`):
 
 ```bash
 DENOBACK_SERVER_URL=https://your-server ./scripts/package-release.sh
 ```
 
-Open a page directly: `open build/Denoback.app --args -DenobackOpenPage playback`
+Open a page directly: `open build.noindex/Denoback.app --args -DenobackOpenPage playback`
 (`screens`, `library`, `discover`, `account`, `playback`, `lockScreen`, `general`, `editor`, `quick` for the quick panel,
 `menu` for the right-click menu)
 

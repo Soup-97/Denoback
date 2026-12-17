@@ -173,7 +173,7 @@ struct AppSettings: Codable {
     /// Adresse des Community-Servers. Nicht in der Oberfläche änderbar: Sie wird beim Bauen
     /// fest eingetragen (Info.plist-Schlüssel `DenobackServerURL`, siehe scripts/build-app.sh).
     /// Nur für Entwicklung lässt sie sich per Startargument überschreiben:
-    /// `open build/Denoback.app --args -DenobackServerURL http://127.0.0.1:8090`
+    /// `open build.noindex/Denoback.app --args -DenobackServerURL http://127.0.0.1:8090`
     static var serverURL: String {
         if let dev = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["DenobackServerURL"] as? String {
             return dev
