@@ -62,15 +62,38 @@ final class CommunityModel: ObservableObject {
         items = []
         mine = []
         favoriteIDs = [:]
-        guard let client, let token = Keychain.get(tokenAccount) else { return }
-        client.token = token
+        guard let client else { return }
+        let account = tokenAccount
         Task { @MainActor in
+            // After an update macOS may ask for permission to read the keychain. Wait for the answer
+            // in the background, so the wallpaper and the rest of the app keep working.
+            let saved = await withCheckedContinuation { done in
+                DispatchQueue.global(qos: .userInitiated).async { done.resume(returning: Keychain.get(account)) }
+            }
+            guard let saved, self.user == nil else { return }
+            client.token = saved
+            await self.restoreSession(client)
+        }
+    }
+
+    /// Signs in with the saved token. Without a connection it keeps the token and tries again later.
+    @MainActor
+    private func restoreSession(_ client: PocketBase) async {
+        var pause = 5.0
+        while user == nil {
             do {
                 let auth = try await client.refresh()
-                self.signedIn(auth)
+                if user == nil { signedIn(auth) }
+                return
             } catch {
-                Keychain.set(nil, for: self.tokenAccount)
-                client.token = nil
+                guard user == nil else { return }
+                if let status = (error as? PocketBaseError)?.status, [401, 403, 404].contains(status) {
+                    Keychain.set(nil, for: tokenAccount)
+                    client.token = nil
+                    return
+                }
+                try? await Task.sleep(for: .seconds(pause))
+                pause = min(pause * 2, 300)
             }
         }
     }

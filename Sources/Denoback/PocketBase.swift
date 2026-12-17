@@ -71,6 +71,8 @@ struct AuthResponse: Decodable {
 
 struct PocketBaseError: LocalizedError {
     let message: String
+    /// HTTP status, or nil if the server could not be reached.
+    var status: Int? = nil
     var errorDescription: String? { message }
 }
 
@@ -284,13 +286,13 @@ final class PocketBase {
         if let fields = body?.data, !fields.isEmpty {
             let text = fields.sorted { $0.key < $1.key }
                 .map { "\($0.key): \($0.value.message ?? "invalid")" }.joined(separator: "\n")
-            throw PocketBaseError(message: text)
+            throw PocketBaseError(message: text, status: http.statusCode)
         }
         switch http.statusCode {
-        case 401, 403: throw PocketBaseError(message: body?.message ?? "Not allowed. Please sign in again.")
-        case 404: throw PocketBaseError(message: "Not found. Is the server address correct?")
-        case 413: throw PocketBaseError(message: "File is too large for the server.")
-        default: throw PocketBaseError(message: body?.message ?? "Server error (\(http.statusCode)).")
+        case 401, 403: throw PocketBaseError(message: body?.message ?? "Not allowed. Please sign in again.", status: http.statusCode)
+        case 404: throw PocketBaseError(message: "Not found. Is the server address correct?", status: http.statusCode)
+        case 413: throw PocketBaseError(message: "File is too large for the server.", status: http.statusCode)
+        default: throw PocketBaseError(message: body?.message ?? "Server error (\(http.statusCode)).", status: http.statusCode)
         }
     }
 
