@@ -3,6 +3,28 @@ import UniformTypeIdentifiers
 
 enum WallpaperKind: String, Codable {
     case image, video
+    /// Im Denoback-Editor gebaute Szene (Paket „.denoback“).
+    case scene
+
+    var title: String {
+        switch self {
+        case .image: return "Image"
+        case .video: return "Video"
+        case .scene: return "Scene"
+        }
+    }
+
+    /// Symbol für Etiketten auf Vorschaubildern.
+    var symbol: String {
+        switch self {
+        case .image: return "photo"
+        case .video: return "play.fill"
+        case .scene: return "square.stack.3d.up.fill"
+        }
+    }
+
+    /// Hat eigene Bewegung (Video läuft, Szene animiert).
+    var isAnimatable: Bool { self != .image }
 }
 
 enum Scaling: String, Codable, CaseIterable, Identifiable {
@@ -11,8 +33,8 @@ enum Scaling: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .fill: return "Füllen"
-        case .fit: return "Einpassen"
+        case .fill: return "Fill"
+        case .fit: return "Fit"
         }
     }
 }
@@ -25,26 +47,38 @@ enum DisplayMode: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .still: return "Standbild"
-        case .animated: return "Animiert"
-        case .interactive: return "Interaktiv"
+        case .still: return "Still"
+        case .animated: return "Animated"
+        case .interactive: return "Interactive"
         }
     }
 
     var explanation: String {
         switch self {
-        case .still: return "Zeigt ein festes Bild. Braucht praktisch keine Energie."
-        case .animated: return "Spielt das Video in Endlosschleife ab."
-        case .interactive: return "Der Hintergrund bewegt sich leicht mit dem Mauszeiger (Parallax-Effekt)."
+        case .still: return "Shows a still image. Uses almost no energy."
+        case .animated: return "The video or scene plays in a loop."
+        case .interactive: return "The wallpaper moves slightly with the pointer (parallax effect)."
         }
     }
 
     static func allowed(for kind: WallpaperKind) -> [DisplayMode] {
-        kind == .video ? allCases : [.still, .interactive]
+        kind.isAnimatable ? allCases : [.still, .interactive]
     }
 
     static func defaultMode(for kind: WallpaperKind) -> DisplayMode {
-        kind == .video ? .animated : .still
+        kind.isAnimatable ? .animated : .still
+    }
+
+    /// Wert der Kategorie auf dem Community-Server.
+    var categoryValue: String { self == .still ? "static" : rawValue }
+
+    init?(categoryValue: String?) {
+        switch categoryValue {
+        case "static": self = .still
+        case "animated": self = .animated
+        case "interactive": self = .interactive
+        default: return nil
+        }
     }
 }
 
@@ -55,8 +89,8 @@ enum PlaybackPolicy: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .always: return "Immer"
-        case .whenVisible: return "Nur wenn der Schreibtisch sichtbar ist"
+        case .always: return "Always"
+        case .whenVisible: return "Only when the desktop is visible"
         }
     }
 }
@@ -68,13 +102,15 @@ enum LockScreenMode: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .desktop: return "Standbild vom Schreibtisch"
-        case .custom: return "Eigenes Bild"
+        case .desktop: return "Still of the desktop"
+        case .custom: return "Custom Image"
         }
     }
 }
 
-struct WallpaperItem: Codable, Hashable {
+struct WallpaperItem: Codable, Hashable, Identifiable {
+    var id: String { path }
+
     let path: String
     let kind: WallpaperKind
 
@@ -83,6 +119,13 @@ struct WallpaperItem: Codable, Hashable {
     var exists: Bool { FileManager.default.fileExists(atPath: path) }
 
     init?(url: URL) {
+        if ScenePackage.isPackage(url) {
+            guard FileManager.default.fileExists(atPath: url.appendingPathComponent(ScenePackage.documentName).path)
+            else { return nil }
+            kind = .scene
+            path = url.resolvingSymlinksInPath().standardizedFileURL.path
+            return
+        }
         guard let type = UTType(filenameExtension: url.pathExtension) else { return nil }
         if type.conforms(to: .movie) || type.conforms(to: .video) {
             kind = .video
@@ -126,6 +169,17 @@ struct AppSettings: Codable {
 
     var lockScreen: LockScreenMode = .desktop
     var lockScreenImage: String?
+
+    /// Adresse des Community-Servers. Nicht in der Oberfläche änderbar: Sie wird beim Bauen
+    /// fest eingetragen (Info.plist-Schlüssel `DenobackServerURL`, siehe scripts/build-app.sh).
+    /// Nur für Entwicklung lässt sie sich per Startargument überschreiben:
+    /// `open build/Denoback.app --args -DenobackServerURL http://127.0.0.1:8090`
+    static var serverURL: String {
+        if let dev = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["DenobackServerURL"] as? String {
+            return dev
+        }
+        return Bundle.main.object(forInfoDictionaryKey: "DenobackServerURL") as? String ?? ""
+    }
 
     init() {}
 

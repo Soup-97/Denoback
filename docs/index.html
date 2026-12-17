@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Denoback – Live wallpapers for your Mac</title>
+<meta name="description" content="Denoback puts videos, images and your own animated scenes on your Mac desktop. Free and open source.">
+<meta property="og:title" content="Denoback – Live wallpapers for your Mac">
+<meta property="og:description" content="Videos, images and your own animated scenes on your desktop. Free and open source.">
+<meta property="og:image" content="assets/icon.png">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<style>
+  :root {
+    --green: #2FA866;
+    --green-dark: #1A7442;
+    --green-glow: rgba(47, 168, 102, .35);
+    --bg: #0B0F0D;
+    --panel: rgba(255, 255, 255, .045);
+    --line: rgba(255, 255, 255, .09);
+    --text: #F2F5F3;
+    --muted: #9AA7A0;
+    --radius: 22px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  img { max-width: 100%; display: block; }
+  .wrap { width: min(1120px, 100% - 48px); margin: 0 auto; }
+
+  /* Navigation */
+  nav {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: saturate(160%) blur(18px); -webkit-backdrop-filter: saturate(160%) blur(18px);
+    background: rgba(11, 15, 13, .62); border-bottom: 1px solid var(--line);
+  }
+  nav .wrap { display: flex; align-items: center; gap: 24px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 750; font-size: 19px; text-decoration: none; letter-spacing: -.3px; }
+  .brand img { width: 30px; height: 30px; }
+  nav .links { margin-left: auto; display: flex; gap: 22px; align-items: center; }
+  nav .links a { text-decoration: none; color: var(--muted); font-size: 15px; transition: color .2s; }
+  nav .links a:hover { color: var(--text); }
+  @media (max-width: 640px) { nav .links a.hide-sm { display: none; } }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px;
+    font-weight: 650; font-size: 16px; text-decoration: none; border: 1px solid transparent;
+    transition: transform .15s ease, box-shadow .2s ease, background .2s ease;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--green), var(--green-dark)); color: #fff;
+    box-shadow: 0 8px 30px var(--green-glow), inset 0 1px 0 rgba(255,255,255,.25);
+  }
+  .btn-primary:hover { box-shadow: 0 10px 40px rgba(47,168,102,.5), inset 0 1px 0 rgba(255,255,255,.25); transform: translateY(-1px); }
+  .btn-glass { background: var(--panel); border-color: var(--line); color: var(--text); }
+  .btn-glass:hover { background: rgba(255,255,255,.08); }
+  .btn-small { padding: 8px 16px; font-size: 14px; }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+
+  /* Hero */
+  .hero { position: relative; overflow: hidden; padding: 88px 0 40px; text-align: center; }
+  .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+  .hero::before {
+    content: ""; position: absolute; inset: -20% -10% auto; height: 640px; z-index: -2;
+    background: radial-gradient(ellipse at 50% 30%, rgba(47,168,102,.28), transparent 62%);
+  }
+  .hero .icon { width: 128px; height: 128px; margin: 0 auto 28px; filter: drop-shadow(0 18px 40px rgba(26,116,66,.55)); }
+  h1 { font-size: clamp(40px, 6.4vw, 74px); line-height: 1.04; letter-spacing: -2.2px; margin: 0 0 18px; font-weight: 800; }
+  h1 .accent { background: linear-gradient(120deg, #7BE3A6, var(--green)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { font-size: clamp(18px, 2.2vw, 21px); color: var(--muted); max-width: 640px; margin: 0 auto 34px; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .fine { margin-top: 16px; font-size: 14px; color: var(--muted); }
+
+  .screen {
+    margin: 64px auto 0; max-width: 1000px; border-radius: 18px; overflow: hidden; position: relative;
+    border: 1px solid var(--line); box-shadow: 0 40px 120px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.03);
+  }
+  .screen .bar { height: 30px; background: rgba(30,34,32,.9); display: flex; align-items: center; gap: 7px; padding: 0 12px; }
+  .screen .bar i { width: 11px; height: 11px; border-radius: 50%; background: #FF5F57; }
+  .screen .bar i:nth-child(2) { background: #FEBC2E; } .screen .bar i:nth-child(3) { background: #28C840; }
+  .screen .stage { position: relative; aspect-ratio: 16 / 10; background: #0d1028 center / cover no-repeat; }
+  .screen .stage img.window { position: absolute; width: 62%; left: 19%; top: 13%; border-radius: 12px; box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+
+  /* Sections */
+  section { padding: 96px 0; }
+  .eyebrow { color: var(--green); font-weight: 700; font-size: 14px; letter-spacing: 1.2px; text-transform: uppercase; margin-bottom: 10px; }
+  h2 { font-size: clamp(30px, 4vw, 46px); line-height: 1.1; letter-spacing: -1.2px; margin: 0 0 16px; font-weight: 780; }
+  .section-lead { color: var(--muted); max-width: 620px; font-size: 19px; margin: 0; }
+  .center { text-align: center; } .center .section-lead { margin: 0 auto; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 48px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px;
+    transition: transform .2s ease, border-color .2s ease, background .2s ease;
+  }
+  .card:hover { transform: translateY(-3px); border-color: rgba(47,168,102,.35); background: rgba(255,255,255,.06); }
+  .card .ico {
+    width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; margin-bottom: 16px;
+    background: linear-gradient(135deg, var(--green), var(--green-dark)); box-shadow: 0 6px 20px var(--green-glow);
+  }
+  .card .ico svg { width: 22px; height: 22px; stroke: #fff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .card h3 { margin: 0 0 6px; font-size: 19px; letter-spacing: -.3px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15.5px; }
+
+  .split { display: grid; grid-template-columns: 1fr 1.35fr; gap: 56px; align-items: center; }
+  .split.flip { grid-template-columns: 1.35fr 1fr; }
+  .split.flip .text { order: 2; }
+  @media (max-width: 900px) { .split, .split.flip { grid-template-columns: 1fr; } .split.flip .text { order: 0; } }
+  .shot { border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 30px 90px rgba(0,0,0,.55); overflow: hidden; }
+  ul.checks { list-style: none; padding: 0; margin: 26px 0 0; display: grid; gap: 12px; }
+  ul.checks li { display: flex; gap: 12px; color: var(--muted); }
+  ul.checks li b { color: var(--text); font-weight: 650; }
+  ul.checks li::before {
+    content: ""; flex: none; width: 20px; height: 20px; margin-top: 3px; border-radius: 50%;
+    background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 20px;
+  }
+
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 48px; }
+  @media (max-width: 760px) { .modes { grid-template-columns: 1fr; } }
+  .mode { border-radius: var(--radius); padding: 28px; border: 1px solid var(--line); background: var(--panel); position: relative; overflow: hidden; }
+  .mode .tag { display: inline-flex; gap: 8px; align-items: center; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.08); font-size: 14px; }
+  .mode h3 { margin: 18px 0 6px; font-size: 22px; letter-spacing: -.4px; }
+  .mode p { margin: 0; color: var(--muted); font-size: 15.5px; }
+  .mode.active { border-color: rgba(47,168,102,.45); background: linear-gradient(160deg, rgba(47,168,102,.18), rgba(255,255,255,.03)); }
+
+  .install { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 40px; counter-reset: step; }
+  @media (max-width: 760px) { .install { grid-template-columns: 1fr; } }
+  .install .card { counter-increment: step; }
+  .install .card::before {
+    content: counter(step); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+    border: 1px solid rgba(47,168,102,.5); color: #7BE3A6; font-weight: 750; margin-bottom: 14px;
+  }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: rgba(255,255,255,.07); padding: 2px 7px; border-radius: 6px; }
+
+  .final {
+    text-align: center; border-radius: 32px; padding: 72px 24px; border: 1px solid rgba(47,168,102,.35);
+    background: radial-gradient(ellipse at 50% 0%, rgba(47,168,102,.30), transparent 70%), var(--panel);
+  }
+  .final img { width: 84px; height: 84px; margin: 0 auto 22px; }
+
+  footer { border-top: 1px solid var(--line); padding: 34px 0 48px; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
+  footer .links { margin-left: auto; display: flex; gap: 18px; }
+  footer a { text-decoration: none; } footer a:hover { color: var(--text); }
+
+  .reveal { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="assets/icon.svg" alt="">Denoback</a>
+    <div class="links">
+      <a class="hide-sm" href="#features">Features</a>
+      <a class="hide-sm" href="#editor">Editor</a>
+      <a class="hide-sm" href="#install">Install</a>
+      <a class="hide-sm" href="https://github.com/Soup-97/Denoback">GitHub</a>
+      <a class="btn btn-primary btn-small" href="https://github.com/Soup-97/Denoback/releases/latest/download/Denoback.zip">Download</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <canvas id="stars" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <img class="icon" src="assets/icon.svg" alt="Denoback app icon">
+    <h1>Your desktop,<br><span class="accent">brought to life.</span></h1>
+    <p class="lead">Denoback puts videos, images and your own animated scenes on your Mac desktop. They move with your mouse, pause when you can’t see them and stay out of your way.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="https://github.com/Soup-97/Denoback/releases/latest/download/Denoback.zip">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-2.99-.79-1.54.02-2.96.9-3.75 2.27-1.6 2.78-.41 6.9 1.15 9.15.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.78.74 2.99.72 1.24-.02 2.02-1.12 2.77-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.39-.92-2.42-3.66zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.01.61-2.66 1.37-.58.67-1.09 1.75-.96 2.79 1.02.08 2.05-.52 2.68-1.27z"/></svg>
+        Download for Mac
+      </a>
+      <a class="btn btn-glass" href="https://github.com/Soup-97/Denoback">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+        View on GitHub
+      </a>
+    </div>
+    <p class="fine">Free &amp; open source · macOS 14 or later · Apple silicon</p>
+
+    <div class="screen reveal">
+      <div class="bar"><i></i><i></i><i></i></div>
+      <div class="stage" style="background-image: url(assets/desktop.jpg)">
+        <img class="window" src="assets/displays.jpg" alt="Denoback’s Displays page showing a Starry Night scene as the wallpaper">
+      </div>
+    </div>
+  </div>
+</header>
+
+<section id="features">
+  <div class="wrap">
+    <div class="center reveal">
+      <div class="eyebrow">Features</div>
+      <h2>Everything a wallpaper should do.</h2>
+      <p class="section-lead">Simple enough to set up in a click, flexible enough for every display you own.</p>
+    </div>
+    <div class="grid">
+      <div class="card reveal">
+        <div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M10 9l5 3-5 3z"/></svg></div>
+        <h3>Video wallpapers</h3>
+        <p>Loop any MP4 or MOV smoothly behind your windows, with or without sound.</p>
+      </div>
+      <div class="card reveal">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8l5.5-.8z"/></svg></div>
+        <h3>Build your own scenes</h3>
+        <p>Layer images, particles, lights and a live clock in the built-in editor.</p>
+      </div>
+      <div class="card reveal">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M5 3l14 7-6 2-2 6z"/></svg></div>
+        <h3>Reacts to your mouse</h3>
+        <p>Interactive wallpapers shift with the pointer for a real sense of depth.</p>
+      </div>
+      <div class="card reveal">
+        <div class="ico"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="9" height="7" rx="1.5"/><rect x="13" y="4" width="9" height="11" rx="1.5"/><path d="M5 18h3M16 18h3"/></svg></div>
+        <h3>Every display</h3>
+        <p>One wallpaper everywhere, or a different one on each screen.</p>
+      </div>
+      <div class="card reveal">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div>
+        <h3>Easy on your battery</h3>
+        <p>Pauses when the desktop is hidden, on battery, during sleep and on the lock screen.</p>
+      </div>
+      <div class="card reveal">
+        <div class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.8 2.7 2.6 3 5.2"/></svg></div>
+        <h3>Community gallery</h3>
+        <p>Discover, favorite and share wallpapers, filtered by still, animated or interactive.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="editor">
+  <div class="wrap split">
+    <div class="text reveal">
+      <div class="eyebrow">Editor</div>
+      <h2>Make a wallpaper that’s yours.</h2>
+      <p class="section-lead">Start from a template or a blank canvas and see every change live.</p>
+      <ul class="checks">
+        <li><span><b>Layers</b>: images, snow, stars, fireflies, bubbles, rain, embers, soft lights and text.</span></li>
+        <li><span><b>Motion</b>: float, pulse, spin, drift or flicker, each at its own speed.</span></li>
+        <li><span><b>Mouse reactions</b>: depth, follow or avoid, with adjustable strength.</span></li>
+        <li><span><b>Live clock</b>: show the time and date right on your desktop.</span></li>
+      </ul>
+    </div>
+    <img class="shot reveal" src="assets/editor.jpg" alt="The Denoback editor with a Starry Night scene, a layer list and an inspector" loading="lazy">
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="center reveal">
+      <div class="eyebrow">Display modes</div>
+      <h2>Calm, alive or interactive.</h2>
+      <p class="section-lead">Pick how each wallpaper behaves. Switch any time from the menu bar.</p>
+    </div>
+    <div class="modes">
+      <div class="mode reveal">
+        <span class="tag">◻︎ Still</span>
+        <h3>Still</h3>
+        <p>A calm image that uses practically no energy. Videos show their first frame.</p>
+      </div>
+      <div class="mode reveal">
+        <span class="tag">▶︎ Animated</span>
+        <h3>Animated</h3>
+        <p>Videos and scenes play in a seamless loop behind your windows.</p>
+      </div>
+      <div class="mode active reveal">
+        <span class="tag">➚ Interactive</span>
+        <h3>Interactive</h3>
+        <p>Your wallpaper follows the mouse, moving with parallax depth.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="center reveal">
+      <div class="eyebrow">Install</div>
+      <h2>Up and running in a minute.</h2>
+    </div>
+    <div class="install">
+      <div class="card reveal">
+        <h3>Download</h3>
+        <p>Get <code>Denoback.zip</code> from the latest release and unzip it.</p>
+      </div>
+      <div class="card reveal">
+        <h3>Move to Applications</h3>
+        <p>Drag <code>Denoback.app</code> into your Applications folder.</p>
+      </div>
+      <div class="card reveal">
+        <h3>Open it</h3>
+        <p>The first time, right-click the app and choose <b>Open</b>. Denoback isn’t notarized by Apple yet.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="final reveal">
+      <img src="assets/icon.svg" alt="">
+      <h2>Give your desktop some life.</h2>
+      <p class="section-lead" style="margin: 0 auto 30px">Denoback is free and open source. Download it, build it yourself or help make it better.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/Soup-97/Denoback/releases/latest/download/Denoback.zip">Download for Mac</a>
+        <a class="btn btn-glass" href="https://github.com/Soup-97/Denoback/releases">All releases</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Denoback</span>
+    <div class="links">
+      <a href="https://github.com/Soup-97/Denoback">Source code</a>
+      <a href="https://github.com/Soup-97/Denoback/issues">Report a bug</a>
+      <a href="https://github.com/Soup-97/Denoback/releases">Releases</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // Gently drifting stars behind the hero, like the "Starry Night" scene.
+  (() => {
+    const canvas = document.getElementById('stars');
+    const ctx = canvas.getContext('2d');
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let stars = [], w = 0, h = 0, mx = 0, my = 0;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    function resize() {
+      w = canvas.clientWidth; h = canvas.clientHeight;
+      canvas.width = w * dpr; canvas.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      stars = Array.from({ length: Math.round(w * h / 9000) }, () => ({
+        x: Math.random() * w, y: Math.random() * h, r: Math.random() * 1.3 + .3,
+        z: Math.random() * .8 + .2, t: Math.random() * Math.PI * 2
+      }));
+    }
+    function frame(time) {
+      ctx.clearRect(0, 0, w, h);
+      for (const s of stars) {
+        const a = .35 + .45 * Math.sin(time / 900 + s.t);
+        const x = (s.x + mx * 14 * s.z + time * .004 * s.z) % w;
+        ctx.globalAlpha = a * s.z;
+        ctx.fillStyle = '#E6FFF0';
+        ctx.beginPath(); ctx.arc(x, s.y + my * 10 * s.z, s.r, 0, Math.PI * 2); ctx.fill();
+      }
+      if (!still) requestAnimationFrame(frame);
+    }
+    addEventListener('mousemove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; });
+    addEventListener('resize', resize);
+    resize(); requestAnimationFrame(frame);
+
+    const io = new IntersectionObserver(entries => entries.forEach(e => {
+      if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+    }), { threshold: .12 });
+    document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+  })();
+</script>
+</body>
+</html>

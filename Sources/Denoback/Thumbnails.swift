@@ -9,9 +9,20 @@ enum Thumbnails {
         cache.object(forKey: item.path as NSString)
     }
 
+    static func forget(_ item: WallpaperItem) {
+        cache.removeObject(forKey: item.path as NSString)
+    }
+
     static func image(for item: WallpaperItem) async -> NSImage? {
         if let hit = cached(item) { return hit }
         guard item.exists else { return nil }
+        if item.kind == .scene {
+            // Szenen bringen ihr Vorschaubild mit.
+            let preview = item.url.appendingPathComponent(ScenePackage.previewName)
+            guard let image = NSImage(contentsOf: preview) else { return nil }
+            cache.setObject(image, forKey: item.path as NSString)
+            return image
+        }
         let request = QLThumbnailGenerator.Request(
             fileAt: item.url,
             size: CGSize(width: 320, height: 200),

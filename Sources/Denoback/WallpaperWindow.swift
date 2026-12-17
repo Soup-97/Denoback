@@ -36,10 +36,12 @@ final class WallpaperWindow: NSWindow {
     func show(_ assignment: Assignment, on screen: NSScreen, scaling: Scaling, parallax: Double) {
         if frame != screen.frame { setFrame(screen.frame, display: true) }
         isInteractive = assignment.mode == .interactive
-        // Maximale Verschiebung: 12–60 pt je nach Stärke.
-        margin = isInteractive ? CGFloat(12 + 48 * parallax) : 0
+        let isScene = assignment.item.kind == .scene
+        // Maximale Verschiebung: 12–60 pt je nach Stärke. Szenen bewegen ihre Ebenen selbst.
+        margin = isInteractive && !isScene ? CGFloat(12 + 48 * parallax) : 0
         wallpaperView.configure(item: assignment.item, scaling: scaling, margin: margin)
-        wallpaperView.canPlay = assignment.item.kind == .video && assignment.mode != .still
+        wallpaperView.canPlay = assignment.item.kind.isAnimatable && assignment.mode != .still
+        wallpaperView.scene?.reactsToMouse = isInteractive
         orderFront(nil)
         refresh()
     }
@@ -53,8 +55,15 @@ final class WallpaperWindow: NSWindow {
 
     /// Verschiebt den Inhalt passend zur Mausposition (globale Koordinaten).
     func updateParallax(mouse: NSPoint) {
-        guard isInteractive, margin > 0 else { return }
+        guard isInteractive else { return }
         let f = frame
+        if let scene = wallpaperView.scene {
+            let x = max(0, min(1, (mouse.x - f.minX) / f.width))
+            let y = max(0, min(1, (f.maxY - mouse.y) / f.height))
+            scene.setPointer(CGPoint(x: x, y: y), animated: true)
+            return
+        }
+        guard margin > 0 else { return }
         let dx = max(-1, min(1, (mouse.x - f.midX) / (f.width / 2)))
         let dy = max(-1, min(1, (mouse.y - f.midY) / (f.height / 2)))
         wallpaperView.setOffset(CGPoint(x: -dx * margin, y: -dy * margin))
@@ -66,6 +75,9 @@ final class WallpaperWindow: NSWindow {
         super.close()
     }
 
+    /// Vergisst einen geladenen Hintergrund, damit er beim nächsten Anzeigen neu gelesen wird.
+    func forget(_ item: WallpaperItem) { wallpaperView.forget(item) }
+
     @objc private func occlusionChanged() { refresh() }
 
     private func refresh() {
@@ -76,6 +88,7 @@ final class WallpaperWindow: NSWindow {
         } else {
             wallpaperView.player?.pause()
         }
+        wallpaperView.scene?.setAnimating(play)
     }
 }
 
@@ -85,6 +98,7 @@ final class WallpaperView: NSView {
     private let playerLayer = AVPlayerLayer()
     private let imageLayer = CALayer()
     private(set) var player: AVQueuePlayer?
+    private(set) var scene: SceneRenderer?
     private var looper: AVPlayerLooper?
     private var currentPath: String?
     private var margin: CGFloat = 0
@@ -120,6 +134,7 @@ final class WallpaperView: NSView {
         container.position = CGPoint(x: bounds.midX, y: bounds.midY)
         playerLayer.frame = container.bounds
         imageLayer.frame = container.bounds
+        scene?.layout(bounds.size)
         if margin == 0 { container.setAffineTransform(.identity) }
         CATransaction.commit()
     }
@@ -159,10 +174,26 @@ final class WallpaperView: NSView {
             imageLayer.contents = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
             imageLayer.isHidden = false
             playerLayer.isHidden = true
+        case .scene:
+            let renderer = SceneRenderer()
+            renderer.load(ScenePackage.load(item.url) ?? SceneDocument(), package: item.url)
+            renderer.layout(bounds.size)
+            renderer.setAnimating(false)
+            layer?.addSublayer(renderer.root)
+            scene = renderer
+            imageLayer.isHidden = true
+            playerLayer.isHidden = true
         }
     }
 
+    func forget(_ item: WallpaperItem) {
+        if currentPath == item.path { unload() }
+    }
+
     func unload() {
+        scene?.setAnimating(false)
+        scene?.root.removeFromSuperlayer()
+        scene = nil
         player?.pause()
         looper?.disableLooping()
         looper = nil

@@ -62,11 +62,14 @@ final class WallpaperManager {
         s.sameOnAll = false
     }
 
-    func setWallpaper(_ item: WallpaperItem, screenID: String?) {
+    /// Setzt einen Hintergrund. Ohne `mode` bleibt die bisherige Darstellung;
+    /// Szenen starten in der Darstellung, für die sie gebaut sind.
+    func setWallpaper(_ item: WallpaperItem, screenID: String?, mode explicitMode: DisplayMode? = nil) {
+        let sceneMode = item.kind == .scene ? ScenePackage.load(item.url)?.suggestedMode : nil
         update { s in
             if screenID != nil && s.sameOnAll && NSScreen.screens.count > 1 { Self.splitSameOnAll(&s) }
             for key in Self.keys(for: screenID, in: s) {
-                let mode = s.assignments[key]?.mode ?? .defaultMode(for: item.kind)
+                let mode = explicitMode ?? sceneMode ?? s.assignments[key]?.mode ?? .defaultMode(for: item.kind)
                 s.assignments[key] = Assignment(item: item, mode: mode)
             }
             s.recents.removeAll { $0 == item }
@@ -101,7 +104,7 @@ final class WallpaperManager {
             if on {
                 let ids = NSScreen.screens.compactMap(\.displayUUID)
                 let source = sourceScreenID.flatMap { s.assignments[$0] }
-                    ?? ids.lazy.compactMap { s.assignments[$0] }.first
+                    ?? ids.compactMap { s.assignments[$0] }.first
                 s.assignments[AppSettings.allScreensKey] = source
                 s.sameOnAll = true
             } else {
@@ -135,6 +138,17 @@ final class WallpaperManager {
         return new.count
     }
 
+    /// Ersetzt einen Eintrag überall (z. B. nachdem eine Szene umbenannt wurde).
+    func replace(_ old: WallpaperItem, with new: WallpaperItem) {
+        update { s in
+            s.library = s.library.map { $0 == old ? new : $0 }
+            s.recents = s.recents.map { $0 == old ? new : $0 }
+            for (key, a) in s.assignments where a.item == old {
+                s.assignments[key] = Assignment(item: new, mode: a.mode)
+            }
+        }
+    }
+
     func removeFromLibrary(_ item: WallpaperItem) {
         var s = store.settings
         s.library.removeAll { $0 == item }
@@ -151,24 +165,24 @@ final class WallpaperManager {
     }
 
     private var hasAnimation: Bool {
-        NSScreen.screens.contains { effectiveAssignment(for: $0).map { $0.item.kind == .video && $0.mode != .still } ?? false }
+        NSScreen.screens.contains { effectiveAssignment(for: $0).map { $0.item.kind.isAnimatable && $0.mode != .still } ?? false }
     }
 
     var isPlaybackBlocked: Bool { blockReason != nil }
 
     private var blockReason: String? {
         let s = settings
-        if s.paused { return "Pausiert" }
-        if screensAsleep { return "Pausiert – Bildschirm aus" }
-        if screensLocked { return "Pausiert – Bildschirm gesperrt" }
-        if s.onlyOnPower && power.onBattery { return "Pausiert – Akkubetrieb" }
+        if s.paused { return "Paused" }
+        if screensAsleep { return "Paused – display off" }
+        if screensLocked { return "Paused – screen locked" }
+        if s.onlyOnPower && power.onBattery { return "Paused – on battery" }
         return nil
     }
 
     var playbackStatus: String {
-        guard hasAnimation else { return "Kein animierter Hintergrund aktiv" }
+        guard hasAnimation else { return "No animated wallpaper active" }
         if let reason = blockReason { return reason }
-        return settings.playback == .always ? "Spielt" : "Spielt, solange der Schreibtisch sichtbar ist"
+        return settings.playback == .always ? "Playing" : "Playing · only when visible"
     }
 
     var hasVideo: Bool { hasAnimation }
@@ -185,8 +199,9 @@ final class WallpaperManager {
             seen.insert(id)
             let assignment = effectiveAssignment(for: screen)
 
-            // Fenster nur, wenn nötig: Bewegung, oder das System-Bild ist für den Sperrbildschirm reserviert.
-            if let assignment, assignment.mode != .still || lockItem != nil {
+            // Fenster nur, wenn nötig: Bewegung, eine Szene (die das System nicht zeigen kann)
+            // oder das System-Bild ist für den Sperrbildschirm reserviert.
+            if let assignment, assignment.mode != .still || assignment.item.kind == .scene || lockItem != nil {
                 let window = windows[id] ?? WallpaperWindow(screen: screen)
                 windows[id] = window
                 window.show(assignment, on: screen, scaling: s.scaling, parallax: s.parallax)
@@ -201,11 +216,22 @@ final class WallpaperManager {
                 switch assignment.item.kind {
                 case .image: setSystemWallpaper(assignment.item.url, on: screen)
                 case .video: setPosterFrame(for: assignment.item, on: screen)
+                case .scene:
+                    let preview = assignment.item.url.appendingPathComponent(ScenePackage.previewName)
+                    if FileManager.default.fileExists(atPath: preview.path) { setSystemWallpaper(preview, on: screen) }
                 }
             }
         }
         for id in windows.keys where !seen.contains(id) { removeWindow(id) }
         updatePlayback()
+    }
+
+    /// Nach dem Bearbeiten einer Szene: neu laden, wo sie gerade läuft.
+    func reload(_ item: WallpaperItem) {
+        Thumbnails.forget(item)
+        for window in windows.values { window.forget(item) }
+        apply()
+        NotificationCenter.default.post(name: .denobackSettingsChanged, object: nil)
     }
 
     private func removeWindow(_ id: String) {
@@ -259,7 +285,7 @@ final class WallpaperManager {
         do {
             try NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: options)
         } catch {
-            NSLog("Denoback: Hintergrund konnte nicht gesetzt werden: \(error)")
+            NSLog("Denoback: could not set the wallpaper: \(error)")
         }
     }
 
