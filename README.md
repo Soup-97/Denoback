@@ -92,3 +92,13 @@ Icons and logos are generated from SVG: `Branding/make-icons.sh`.
 | `WallpaperWindow.swift` | Desktop-level window for videos, images and scenes |
 | `Settings.swift` | Settings (stored in UserDefaults) |
 | `PowerMonitor.swift` | Detects battery power |
+
+## License
+
+Copyright (C) 2026 Soup-97
+
+Denoback is free software: you can redistribute it and/or modify it under the terms of the
+[GNU General Public License v3.0](LICENSE) as published by the Free Software Foundation. Anyone who distributes a
+modified version must publish its source code under the same license.
+
+The community server uses [PocketBase](https://pocketbase.io), which is MIT licensed.
