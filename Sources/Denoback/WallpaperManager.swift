@@ -16,6 +16,7 @@ final class WallpaperManager {
     private var screensLocked = false
     private var parallaxTimer: Timer?
     private var lastMouse: NSPoint?
+    private var measuringPause = false
 
     var settings: AppSettings { store.settings }
 
@@ -240,12 +241,38 @@ final class WallpaperManager {
 
     func updatePlayback() {
         let s = settings
-        let play = !isPlaybackBlocked
+        let play = !isPlaybackBlocked && !measuringPause
         for window in windows.values {
             window.setPlayback(play, policy: s.playback, muted: s.muted)
         }
         updateParallaxTimer()
         NotificationCenter.default.post(name: .denobackSettingsChanged, object: nil)
+    }
+
+    // MARK: - Performance measurement
+
+    /// Holds the wallpaper for a moment, without touching the settings or the user interface.
+    func setMeasuringPause(_ on: Bool) {
+        guard on != measuringPause else { return }
+        measuringPause = on
+        for window in windows.values {
+            window.setPlayback(!isPlaybackBlocked && !on, policy: settings.playback, muted: settings.muted)
+        }
+    }
+
+    var isActuallyPlaying: Bool { windows.values.contains { $0.isPlaying } }
+
+    /// What is moving on the displays: a key to recognize it again, a name and the display mode.
+    var playingDescription: (key: String, name: String, mode: String)? {
+        let moving = NSScreen.screens.compactMap { effectiveAssignment(for: $0) }
+            .filter { $0.item.kind.isAnimatable && $0.mode != .still }
+        guard let first = moving.first else { return nil }
+        var names: [String] = []
+        for a in moving where !names.contains(a.item.name) { names.append(a.item.name) }
+        let modes = Set(moving.map(\.mode))
+        return (moving.map { "\($0.item.path)|\($0.mode.rawValue)" }.joined(separator: "\n"),
+                names.joined(separator: " + "),
+                (modes.count == 1 ? first.mode.title : "Mixed") + (moving.count > 1 ? " on \(moving.count) displays" : ""))
     }
 
     // MARK: - Parallax

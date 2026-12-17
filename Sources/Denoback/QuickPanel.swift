@@ -24,6 +24,9 @@ struct QuickPanel: View {
                 Button("All") { openPage(.library) }.buttonStyle(.link).font(.caption.weight(.medium))
             )) { carousel.frame(height: 64) }
             section("Playback") { toggles }
+            if model.manager.hasVideo {
+                CostLine(model: model, meter: model.meter) { openPage(.performance) }
+            }
         }
         .padding(16)
         .frame(width: width + 32)

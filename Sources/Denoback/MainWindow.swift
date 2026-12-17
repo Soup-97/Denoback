@@ -77,6 +77,7 @@ struct MainView: View {
                 case .discover: DiscoverPage(model: model, community: model.community)
                 case .account: AccountPage(model: model, community: model.community)
                 case .playback: PlaybackPage(model: model)
+                case .performance: PerformancePage(model: model, meter: model.meter)
                 case .lockScreen: LockScreenPage(model: model)
                 case .general: GeneralPage(model: model)
                 }

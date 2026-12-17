@@ -312,6 +312,7 @@ extension Page {
         case .library: return .orange
         case .discover: return .teal
         case .playback: return .pink
+        case .performance: return .mint
         case .lockScreen: return .indigo
         case .account: return .green
         case .general: return .gray
@@ -321,7 +322,7 @@ extension Page {
     /// Gruppen der Seitenleiste.
     static let groups: [(String, [Page])] = [
         ("Wallpapers", [.screens, .library, .discover]),
-        ("Settings", [.playback, .lockScreen, .general]),
+        ("Settings", [.playback, .performance, .lockScreen, .general]),
         ("Community", [.account]),
     ]
 }

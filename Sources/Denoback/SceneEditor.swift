@@ -127,6 +127,19 @@ final class SceneEditorModel: ObservableObject {
         insert(layer)
     }
 
+    func addParticles(_ style: ParticleStyle) {
+        var layer = SceneLayer(name: style.title, kind: .particles)
+        layer.particles = style
+        layer.color = style.defaultColor
+        insert(layer)
+    }
+
+    func addEffect(_ style: EffectStyle) {
+        var layer = SceneLayer(name: style.title, kind: .effect)
+        layer.use(style)
+        insert(layer)
+    }
+
     private func insert(_ layer: SceneLayer) {
         document.layers.append(layer)
         selection = layer.id
@@ -303,7 +316,22 @@ private struct LayerSidebar: View {
                 Spacer()
                 Menu {
                     ForEach(SceneLayerKind.allCases) { kind in
-                        Button { editor.addLayer(kind) } label: { Label(kind.title, systemImage: kind.symbol) }
+                        switch kind {
+                        case .particles:
+                            Menu {
+                                ForEach(ParticleStyle.allCases) { style in
+                                    Button(style.title) { editor.addParticles(style) }
+                                }
+                            } label: { Label(kind.title, systemImage: kind.symbol) }
+                        case .effect:
+                            Menu {
+                                ForEach(EffectStyle.allCases) { style in
+                                    Button { editor.addEffect(style) } label: { Label(style.title, systemImage: style.symbol) }
+                                }
+                            } label: { Label(kind.title, systemImage: kind.symbol) }
+                        case .image, .text, .glow:
+                            Button { editor.addLayer(kind) } label: { Label(kind.title, systemImage: kind.symbol) }
+                        }
                     }
                 } label: {
                     Image(systemName: "plus").font(.system(size: 13, weight: .bold))
@@ -358,7 +386,7 @@ private struct LayerRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: layer.kind.symbol)
+            Image(systemName: layer.symbol)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 22, height: 22)
@@ -448,7 +476,7 @@ private struct PreviewArea: View {
     private func dragGesture(size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 3)
             .onChanged { value in
-                guard let i = editor.selectedIndex, editor.document.layers[i].kind != .particles else { return }
+                guard let i = editor.selectedIndex, !editor.document.layers[i].isFullScreen else { return }
                 if dragStart == nil {
                     dragStart = CGPoint(x: editor.document.layers[i].x, y: editor.document.layers[i].y)
                 }
@@ -467,7 +495,7 @@ private struct PreviewArea: View {
         let c = CGPoint(x: layer.x * size.width, y: layer.y * size.height)
         let w: CGFloat, h: CGFloat
         switch layer.kind {
-        case .particles: return nil
+        case .particles, .effect: return nil
         case .image: w = size.width * layer.scale; h = w * 0.62
         case .glow: w = size.width * layer.scale * 0.6; h = w
         case .text:
@@ -641,7 +669,7 @@ private struct LayerInspector: View {
 
     var body: some View {
         HStack {
-            IconBadge(symbol: layer.kind.symbol, color: Color(hex: layer.color), size: 28)
+            IconBadge(symbol: layer.symbol, color: Color(hex: layer.color), size: 28)
             TextField("Name", text: $layer.name)
                 .textFieldStyle(.plain)
                 .font(.system(size: 20, weight: .bold, design: .rounded))
@@ -654,7 +682,7 @@ private struct LayerInspector: View {
 
         InspectorSection(title: layer.kind.title) { kindSpecific }
 
-        if layer.kind != .particles {
+        if !layer.isFullScreen {
             InspectorSection(title: "Position") {
                 ValueSlider(title: "Left ↔ Right", value: $layer.x, range: -0.1...1.1)
                 ValueSlider(title: "Top ↕ Bottom", value: $layer.y, range: -0.1...1.1)
@@ -666,16 +694,30 @@ private struct LayerInspector: View {
         }
 
         InspectorSection(title: "Appearance") {
-            ColorPicker("Color", selection: Binding(get: { Color(hex: layer.color) },
-                                                    set: { layer.color = $0.hexString }))
+            if layer.kind != .image && (layer.kind != .effect || layer.effect.usesColor) {
+                ColorPicker("Color", selection: Binding(get: { Color(hex: layer.color) },
+                                                        set: { layer.color = $0.hexString }))
+            }
+            if layer.kind == .effect && layer.effect.usesSecondColor {
+                ColorPicker("Second Color", selection: Binding(get: { Color(hex: layer.color2) },
+                                                               set: { layer.color2 = $0.hexString }))
+            }
             ValueSlider(title: "Opacity", value: $layer.opacity, range: 0.05...1)
+            if layer.kind == .image {
+                ValueSlider(title: "Blur", value: $layer.blur, range: 0...1)
+                ValueSlider(title: "Saturation", value: $layer.saturation, range: 0...2)
+                ValueSlider(title: "Brightness", value: $layer.brightness, range: 0.2...1.8)
+            }
+            if layer.kind == .text {
+                ValueSlider(title: "Glow", value: $layer.halo, range: 0...1)
+            }
         }
 
         InspectorSection(title: "Motion") {
             Picker("Animation", selection: Binding(get: { layer.animation }, set: { layer.animation = $0 })) {
                 ForEach(LayerAnimation.allCases) { Text($0.title).tag($0) }
             }
-            if layer.animation != .none {
+            if layer.animation != .none || (layer.kind == .effect && layer.effect.moves) {
                 ValueSlider(title: "Speed", value: $layer.speed, range: 0.1...3) { String(format: "%.1f×", $0) }
             }
         }
@@ -718,6 +760,22 @@ private struct LayerInspector: View {
             }
             ValueSlider(title: "Amount", value: $layer.scale, range: 0.05...1)
 
+        case .effect:
+            Picker("Type", selection: Binding(get: { layer.effect }, set: { style in
+                if layer.name == layer.effect.title { layer.name = style.title }
+                layer.use(style)
+            })) {
+                ForEach(EffectStyle.allCases) { Text($0.title).tag($0) }
+            }
+            Text(layer.effect.explanation).font(.caption).foregroundStyle(.secondary)
+            ValueSlider(title: layer.effect.scaleTitle, value: $layer.scale, range: 0.05...1)
+            if let title = layer.effect.heightTitle {
+                ValueSlider(title: title, value: $layer.y, range: 0...1)
+            }
+            if layer.effect == .rays {
+                ValueSlider(title: "Left ↔ Right", value: $layer.x, range: -0.1...1.1)
+            }
+
         case .text:
             TextField("Text", text: $layer.text, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
@@ -745,6 +803,12 @@ extension ParticleStyle {
         case .rain: return "#BFD6FF"
         case .fireflies: return "#D9FF6B"
         case .embers: return "#FF8A3D"
+        case .petals: return "#FFD1DF"
+        case .leaves: return "#E08A3C"
+        case .confetti: return "#FF5C7A"
+        case .dust: return "#FFF1CF"
+        case .shootingStars, .warp: return "#FFFFFF"
+        case .fireworks: return "#FFC04D"
         }
     }
 }
@@ -778,7 +842,7 @@ private struct TemplatePicker: View {
             }
         }
         .padding(26)
-        .frame(width: 600)
+        .frame(width: 780)
     }
 }
 

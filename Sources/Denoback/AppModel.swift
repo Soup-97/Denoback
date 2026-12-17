@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// Seiten des Hauptfensters.
 enum Page: String, CaseIterable, Identifiable {
-    case screens, library, discover, playback, lockScreen, account, general
+    case screens, library, discover, playback, performance, lockScreen, account, general
 
     var id: String { rawValue }
 
@@ -16,6 +16,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .discover: return "Discover"
         case .account: return "Account"
         case .playback: return "Playback"
+        case .performance: return "Performance"
         case .lockScreen: return "Lock Screen"
         case .general: return "General"
         }
@@ -28,6 +29,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .discover: return "globe"
         case .account: return "person.crop.circle"
         case .playback: return "play.circle"
+        case .performance: return "gauge.with.dots.needle.50percent"
         case .lockScreen: return "lock"
         case .general: return "gearshape"
         }
@@ -44,6 +46,7 @@ struct ScreenInfo: Identifiable, Hashable {
 final class AppModel: ObservableObject {
     let manager: WallpaperManager
     let community: CommunityModel
+    let meter: CostMeter
     @Published private(set) var settings: AppSettings
     @Published private(set) var screens: [ScreenInfo] = []
     @Published private(set) var playbackStatus = ""
@@ -56,6 +59,7 @@ final class AppModel: ObservableObject {
     init(manager: WallpaperManager) {
         self.manager = manager
         community = CommunityModel(manager: manager)
+        meter = CostMeter(manager: manager)
         settings = manager.settings
         refresh()
         let nc = NotificationCenter.default

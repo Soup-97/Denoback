@@ -15,14 +15,20 @@ Live wallpapers for macOS: videos, images and your own animated scenes on the de
   - *Animated* – the video or scene plays in a loop
   - *Interactive* – moves slightly with the mouse (parallax); scenes react to the pointer
 - **Library** – thumbnails, drag in files or folders, click to set the wallpaper for the selected display
-- **Editor** (“Create” in the library, ⌘N) – build wallpapers from layers: images, particles
-  (snow, stars, fireflies, bubbles, rain, embers), text with a live clock and date, and soft lights. Every layer can
-  move (float, pulse, spin, drift, flicker) and react to the mouse (depth, follow, avoid).
-  Five templates to start from and a live preview in all three modes. Scenes are saved as a `Name.denoback` package
-  (`scene.json` + images + `preview.jpg`) in `~/Library/Application Support/Denoback/Scenes`.
+- **Editor** (“Create” in the library, ⌘N) – build wallpapers from layers:
+  - *Effects*: aurora, fog, waves, light rays, color flow, neon grid, lightning, film grain, vignette
+  - *Particles*: snow, rain, stars, fireflies, bubbles, embers, petals, leaves, confetti, dust, shooting stars, warp, fireworks
+  - *Images* with blur, saturation and brightness, *text* with a live clock, date and glow, and soft *lights*
+
+  Every layer can move (float, pulse, spin, drift, flicker, sway, orbit, bounce, fade, zoom, shake) and react to the
+  mouse (depth, follow, avoid, tilt in 3D, grow, light up). Twelve templates to start from and a live preview in all
+  three modes. Scenes are saved as a `Name.denoback` package (`scene.json` + images + `preview.jpg`) in
+  `~/Library/Application Support/Denoback/Scenes`.
 - **Discover** – browse wallpapers from others (New, Popular, Favorites), filter by category
   (Still, Animated, Interactive), download and use them with one click
 - **Playback** – always or only when the desktop is visible, only on power adapter, sound, status
+- **Performance** – measures what the current wallpaper costs in CPU, GPU, power and battery life. Denoback pauses and
+  resumes it several times and compares, so the work macOS does to draw it is included
 - **Lock Screen** – a still of the desktop or a custom image
 - **Account** – sign in or register, manage your uploads
 - **General** – open at login

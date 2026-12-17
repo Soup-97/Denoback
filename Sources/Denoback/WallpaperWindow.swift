@@ -6,6 +6,8 @@ import AVFoundation
 final class WallpaperWindow: NSWindow {
     private let wallpaperView = WallpaperView()
     private var wantsPlaying = false
+    /// Whether the content is moving right now.
+    private(set) var isPlaying = false
     private var policy: PlaybackPolicy = .whenVisible
     private(set) var isInteractive = false
     private var margin: CGFloat = 0
@@ -89,6 +91,7 @@ final class WallpaperWindow: NSWindow {
             wallpaperView.player?.pause()
         }
         wallpaperView.scene?.setAnimating(play)
+        isPlaying = play
     }
 }
 
