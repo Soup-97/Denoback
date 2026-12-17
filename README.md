@@ -36,8 +36,8 @@ Playback also pauses automatically during sleep and while the screen is locked.
 
 ## Install
 
-Download `Denoback.zip` from the [latest release](https://github.com/Soup-97/Denoback/releases/latest), unzip it and
-move `Denoback.app` to your Applications folder. The app is not notarized yet, so on first launch right-click it and
+Download `Denoback.dmg` from the [latest release](https://github.com/Soup-97/Denoback/releases/latest), open it and
+drag Denoback onto the Applications folder. The app is not notarized yet, so on first launch right-click it and
 choose **Open** (or allow it under System Settings → Privacy & Security).
 
 Requires macOS 14 or later.
@@ -59,7 +59,7 @@ open build/Denoback.app
 
 Requires Xcode or the Command Line Tools (Swift 6) and macOS 14+.
 
-Release build for the download (creates `build/Denoback.zip`):
+Release build for the download (creates `build/Denoback.dmg` and `build/Denoback.zip`):
 
 ```bash
 DENOBACK_SERVER_URL=https://your-server ./scripts/package-release.sh
