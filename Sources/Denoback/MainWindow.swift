@@ -62,7 +62,8 @@ struct MainView: View {
                             } icon: {
                                 IconBadge(symbol: page.icon, color: page.tint, size: 22)
                             }
-                            .tag(Optional(page))
+                            // Must be `Page`, not `Page?`: otherwise the rows can't be selected at all.
+                            .tag(page)
                         }
                     }
                 }
